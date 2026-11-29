@@ -17,7 +17,7 @@ Updating for a new slicer release: [docs/updating.md](docs/updating.md).
 
 | Slicer | Built against | Plugin file | Tested |
 |---|---|---|---|
-| Bambu Studio 2.9.x (flatpak or native) | `bambulab/BambuStudio` v02.09.01.70 | `libbambu_networking.so` | 2.9.1 flatpak with a **Bambu Lab A1** |
+| Bambu Studio 2.9.x (flatpak or native) | `bambulab/BambuStudio` v02.09.02.62 | `libbambu_networking.so` | 2.9.1 flatpak with a **Bambu Lab A1**; 2.9.2 flatpak with the fake-printer integration tests |
 | OrcaSlicer 2.4.x (native, e.g. nixpkgs, or flatpak) | `OrcaSlicer/OrcaSlicer` v2.4.2 (Bambu plugin series 02.03.00) | `libbambu_networking_02.03.00.62-lan.so` | plugin ABI and protocol tests in a host (Nix) OrcaSlicer environment |
 
 Both share the same `libBambuSource.so` (camera). Native builds need glibc ≥ 2.38,
@@ -35,7 +35,7 @@ stream H.264 over RTSPS on port 322. The plugin handles both.
 | A1 | ✅ tested | ✅ tested | |
 | A1 mini, P1P, P1S | ✅ expected | ✅ expected | same port-6000 JPEG camera and `file:///sdcard/` print URL as the A1 |
 | X1, X1 Carbon, X1E | ✅ expected | ⚠️ untested | RTSPS camera (port 322, H.264), tested against a simulated printer only; enable "LAN Only Liveview" on the printer |
-| P2S, H2D, H2D Pro, H2S, H2C, X2D, A2L, H3C, N8 | ⚠️ untested | ⚠️ untested | serial prefixes and model ids verified against Studio's own `resources/printers/*.json`; `ftp:///` print URL; RTSPS camera when the printer reports one; may need the `ft_*` tunnel (eMMC) or signed commands on newer firmware |
+| P2S, H2D, H2D Pro, H2S, H2C, X2D, A2L, H3C, P3C, N8 | ⚠️ untested | ⚠️ untested | serial prefixes and model ids verified against Studio's own `resources/printers/*.json`; `ftp:///` print URL; RTSPS camera when the printer reports one; may need the `ft_*` tunnel (eMMC) or signed commands on newer firmware |
 
 The slicer picks the camera protocol from the printer's own report
 (`ipcam.rtsp_url`), so the plugin follows whatever the printer announces.
@@ -136,7 +136,7 @@ Install from the source tree with `scripts/install.sh` (same options).
 ## Usage
 
 The original x86-64 files are kept in `plugins/x86_64-original/`. The plugin
-reports version `02.09.01.99` (Studio) / `02.03.00.99` (Orca), so the slicer
+reports version `02.09.02.99` (Studio) / `02.03.00.99` (Orca), so the slicer
 accepts it (same first 8 characters) and does not offer to "update" it back to
 Bambu's x86-64 build.
 

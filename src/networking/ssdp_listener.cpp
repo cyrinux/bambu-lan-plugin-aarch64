@@ -86,6 +86,12 @@ void send_msearch(int fd)
     ::sendto(fd, kSearch, sizeof(kSearch) - 1, 0, reinterpret_cast<sockaddr*>(&dst), sizeof(dst));
 }
 
+bool is_ipv4(const std::string& s)
+{
+    in_addr addr{};
+    return inet_pton(AF_INET, s.c_str(), &addr) == 1;
+}
+
 } // namespace
 
 std::map<std::string, std::string> parse_ssdp_headers(const std::string& datagram)
@@ -112,8 +118,9 @@ std::string ssdp_to_device_json(const std::map<std::string, std::string>& h, con
     if (nt.find("bambulab") == std::string::npos || sn.empty())
         return {};
 
+    // Studio 02.09.02+ ignores devices whose dev_ip is not a plain IPv4 address.
     std::string ip = get(h, "location");
-    if (ip.empty())
+    if (!is_ipv4(ip))
         ip = sender_ip;
     std::string signal = get(h, "devsignal.bambu.com");
     if (!signal.empty() && signal.find("dBm") == std::string::npos)

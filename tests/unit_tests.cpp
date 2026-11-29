@@ -108,6 +108,11 @@ void test_ssdp()
         CHECK(v.is_string());
 
     CHECK(ssdp_to_device_json(parse_ssdp_headers("NOTIFY * HTTP/1.1\r\nNT: upnp:rootdevice\r\nUSN: x\r\n"), "1.1.1.1").empty());
+
+    // Studio 02.09.02 drops devices whose dev_ip is not a plain IPv4 address.
+    const std::string bad_location = "NOTIFY * HTTP/1.1\r\nLocation: http://192.168.1.50:80/desc.xml\r\n"
+                                     "NT: urn:bambulab-com:device:3dprinter:1\r\nUSN: 03900A000000001\r\n\r\n";
+    CHECK_EQ(json::parse(ssdp_to_device_json(parse_ssdp_headers(bad_location), "192.168.1.51"))["dev_ip"], "192.168.1.51");
 }
 
 void test_models()
@@ -120,6 +125,8 @@ void test_models()
     CHECK_EQ(std::string(model_from_serial("35F00A")->model_id), "N8");
     CHECK_EQ(project_file_url("35F00A", "a.gcode.3mf"), "ftp:///a.gcode.3mf");
     CHECK_EQ(project_file_url("00M00A", "a.gcode.3mf"), "file:///sdcard/a.gcode.3mf"); // X1 Carbon
+    CHECK_EQ(std::string(model_from_serial("33100A")->model_id), "N11"); // P3C, new in Studio 02.09.02
+    CHECK_EQ(project_file_url("33100A", "a.gcode.3mf"), "ftp:///a.gcode.3mf");
 }
 
 void test_project_file()

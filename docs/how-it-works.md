@@ -27,7 +27,7 @@ shows "Network Plug-in is not detected".
 
 The libraries are closed, but **the caller is open source**. Everything the
 slicer expects is visible in Bambu Studio's repository, pinned here to tag
-`v02.09.01.70` (the flatpak 2.9.1 build):
+`v02.09.02.62` (the flatpak 2.9.2 build):
 
 - `src/slic3r/Utils/NetworkAgent.hpp` declares a function-pointer typedef for
   each of the 129 `bambu_network_*` functions the slicer `dlsym()`s.
@@ -53,11 +53,11 @@ catch mistakes at compile time, the typedefs are extracted verbatim into
 - On Linux, `SummarizeSelf()`/`SummarizeModule()` return `nullopt`, so **no signature
   check** is done. Any library with the right name loads.
 - `check_networking_version()` accepts the plugin if the first 8 characters of
-  `bambu_network_get_version()` equal `SLIC3R_VERSION`'s (`"02.09.01"`).
+  `bambu_network_get_version()` equal `SLIC3R_VERSION`'s (`"02.09.02"`).
 - `libBambuSource.so` must also load, otherwise the plugin is marked
   incompatible.
 - The OTA updater only replaces the plugin with a *newer* version. Reporting
-  `02.09.01.99` keeps Studio from "updating" us back to the x86-64 build.
+  `02.09.02.99` keeps Studio from "updating" us back to the x86-64 build.
 
 ### Tracing each feature
 

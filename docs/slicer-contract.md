@@ -1,11 +1,11 @@
-# What Bambu Studio 02.09.01.70 expects from the plugins (LAN mode)
+# What Bambu Studio 02.09.02.62 expects from the plugins (LAN mode)
 
-Source: research/bambustudio-src @ v02.09.01.70. DeviceManager lives in
+Source: research/bambustudio-src @ v02.09.02.62. DeviceManager lives in
 `src/slic3r/GUI/DeviceCore/DevManager.cpp`.
 
 ## Loading
 - `<data_dir>/plugins/libbambu_networking.so` dlopen'd; Linux has **no signature check**.
-- `bambu_network_get_version()` first 8 chars must equal SLIC3R_VERSION's ("02.09.01").
+- `bambu_network_get_version()` first 8 chars must equal SLIC3R_VERSION's ("02.09.02").
 - `<data_dir>/plugins/libBambuSource.so` must dlopen, else plugin marked incompatible.
 - Every networking symbol is optional (null-checked wrapper), EXCEPT the ft_* family
   which is called unchecked from SendToPrinter (brtc), PrintJob eMMC check, MediaPlayCtrl
@@ -17,6 +17,8 @@ Source: research/bambustudio-src @ v02.09.01.70. DeviceManager lives in
 - `on_ssdp_msg_fn(json)`: flat JSON, all string values. Required: dev_name, dev_id (serial),
   dev_ip, dev_type (model code, A1 = "N2S"), dev_signal ("-45dBm"), connect_type ("lan"|"cloud"|"farm"),
   bind_state ("free"|"occupied"). Optional: sec_link, ssdp_version, connection_name.
+- Since 02.09.02, `on_machine_alive` drops the device unless dev_ip parses as plain IPv4
+  (`DevUtil::is_valid_ipv4`), so we fall back to the datagram's sender address.
 - LAN printers listed need connect_type=lan, bind_state=free, access code set.
 - Add-by-IP: `bind_detect(ip, "secure", detectResult&)` fills dev_id, dev_name, model_id, version,
   bind_state, connect_type. Return -3 → manual serial/model entry panel. Also used at startup
@@ -43,6 +45,9 @@ Source: research/bambustudio-src @ v02.09.01.70. DeviceManager lives in
   ReadSample: one full JPEG per sample; 2 = would_block (poll 10 ms); other = end.
 - URL: `bambu:///local/<ip>.?port=6000&user=bblp&passwd=<code>&device=<sn>&net_ver=..&dev_ver=..&cli_id=..&cli_ver=..[&play_start_ms=..]`
   (short form without the "." also used).
+- Since 02.09.02 the live view is gated on the printer's pushed `print.ipcam.ipcam_dev`
+  (`DevCamera::ParseIpcam`): "1" ready, "2" released ("Camera preparing…"), else
+  "malfunctioning". It defaults to ready, and the plugin only relays the printer's report.
 - File browser: same URL, StartStreamEx(t, 0x3001) / StartStream(t,false); SendMessage(t, 0x3001,
   json[+"\n\n"+bin]); ReadSample returns `{"result","sequence","reply"}` + "\n\n" + binary.
   cmdtype LIST_INFO=1, SUB_FILE=2, FILE_DEL=3, FILE_DOWNLOAD=4, FILE_UPLOAD=5, MEDIA_ABILITY=7.
