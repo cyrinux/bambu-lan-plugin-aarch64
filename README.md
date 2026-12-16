@@ -17,8 +17,8 @@ Updating for a new slicer release: [docs/updating.md](docs/updating.md).
 
 | Slicer | Built against | Plugin file | Tested |
 |---|---|---|---|
-| Bambu Studio 2.9.x (flatpak or native) | `bambulab/BambuStudio` v02.09.02.62 | `libbambu_networking.so` | 2.9.1 flatpak with a **Bambu Lab A1**; 2.9.2 flatpak with the fake-printer integration tests |
-| OrcaSlicer 2.4.x (native, e.g. nixpkgs, or flatpak) | `OrcaSlicer/OrcaSlicer` v2.4.2 (Bambu plugin series 02.03.00) | `libbambu_networking_02.03.00.62-lan.so` | plugin ABI and protocol tests in a host (Nix) OrcaSlicer environment |
+| Bambu Studio 2.9.x (flatpak or native) | `bambulab/BambuStudio` v02.09.02.65 | `libbambu_networking.so` | 2.9.1 flatpak with a **Bambu Lab A1**; 2.9.2 flatpak with the fake-printer integration tests |
+| OrcaSlicer 2.4.x and 2.5.x (native, e.g. nixpkgs, or flatpak) | `OrcaSlicer/OrcaSlicer` v2.5.4 (Bambu plugin series 02.03.00) | `libbambu_networking_02.03.00.so` / `_02.03.00.99.so` | plugin ABI and protocol tests in a host (Nix) OrcaSlicer environment; 2.5 builds against the 02.03.00 (V0203) ABI |
 
 Both share the same `libBambuSource.so` (camera). Native builds need glibc ≥ 2.38,
 libstdc++ from GCC ≥ 13, OpenSSL 3 and libcurl 4 (any 2024+ distribution).
@@ -95,19 +95,26 @@ x86-64 build again.
 ### OrcaSlicer
 
 OrcaSlicer loads `plugins/libbambu_networking_<version>.so`, `<version>` being
-`app.network_plugin_version` in `OrcaSlicer.conf`. After loading a plugin it
-saves the plugin's own `get_version()` there. `install.sh --orca` therefore
-installs the same library twice:
+`app.network_plugin_version` in `OrcaSlicer.conf`. OrcaSlicer 2.4 addresses
+plugins by full version (and resyncs the config to the plugin's
+`get_version()`), while 2.5 addresses them by the `AA.BB.CC` series. The
+02.03.00 plugin series (ABI generation `V0203`) is supported by both;
+`install.sh --orca` installs the same library under the names each looks for:
 
-- `libbambu_networking_02.03.00.99.so`: what Orca loads (`02.03.00.99` is our version).
-- `libbambu_networking_02.03.00.62-lan.so`: listed in Preferences → Network
-  plug-in version as `02.03.00.62-lan`.
+- `libbambu_networking_02.03.00.so`: what Orca 2.5 loads (series `02.03.00`).
+- `libbambu_networking_02.03.00.99.so`: what Orca 2.4 loads (`02.03.00.99` is
+  our version; 2.4 resyncs the config to it).
+- `libbambu_networking_02.03.00-lan.so` and `…_02.03.00.62-lan.so`: listed in
+  Preferences → Network plug-in version as `02.03.00-lan` (2.5) / `02.03.00.62-lan` (2.4).
 
-It then sets `network_plugin_version = 02.03.00.99` and `installed_networking = true`.
+It then sets `network_plugin_version = 02.03.00` and `installed_networking = true`.
 The previous values are restored by `--uninstall`; `--no-config` leaves the config alone.
 
 - Restart Orca after installing. **Don't pick another plug-in version or click
   "download"/"update"**: Orca would fetch Bambu's x86-64 build over ours.
+  Orca 2.5's new plugin series (02.08.04) has a different `PrintParams` layout;
+  we stay on 02.03.00, which Orca 2.5 still lists and loads (a pinned older
+  series is exempt from the update prompt).
 - The Bambu plugin is only used while a Bambu printer preset is selected.
 - Live camera: Orca plays it through GStreamer and refuses to start unless
   `h264parse` and an H.264 decoder are installed (even though this camera is

@@ -8,12 +8,17 @@
 #   install.sh [target] --uninstall   restore the original (x86-64) files
 #
 # Original x86-64 files are moved to plugins/x86_64-original/ (never deleted).
-# For OrcaSlicer the networking plugin is installed as
-#   libbambu_networking_<version>.so     what Orca loads: after loading a plugin it
-#                                        saves its get_version() as the configured version
-#   libbambu_networking_<base>-lan.so    the same file, listed as "<base>-lan" in
-#                                        Preferences > Network plug-in version
-# and selected in OrcaSlicer.conf (app.network_plugin_version = <version>,
+# For OrcaSlicer the networking plugin is installed under the names both
+# OrcaSlicer 2.4 and 2.5 look for (the 02.03.00 plugin series is supported by
+# both; 2.5 addresses plugins by AA.BB.CC series, 2.4 by full version):
+#   libbambu_networking_<series>.so      what Orca 2.5 loads when the series is
+#                                        configured (network_plugin_version = 02.03.00)
+#   libbambu_networking_<version>.so     what Orca 2.4 loads after it resyncs the
+#                                        config to get_version() (02.03.00.99)
+#   libbambu_networking_<series>-lan.so  the same file, listed as "<series>-lan" in
+#                                        Preferences > Network plug-in version (2.5)
+#   libbambu_networking_02.03.00.62-lan.so  listed as "<base>-lan" in Orca 2.4
+# and selected in OrcaSlicer.conf (app.network_plugin_version = <series>,
 # app.installed_networking = true; --no-config to skip).
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -114,10 +119,13 @@ PY
 }
 
 # Our OrcaSlicer files, also from older releases (other base/version).
+# Orca 2.5 renames a managed build to the bare series name (libbambu_networking_
+# 02.03.00.so when it migrates the config), so clean that name too.
 remove_orca_files() {
   local dir
   for dir in "" backup/; do
-    rm -f "$PLUGINS/$dir"libbambu_networking_*-lan.so "$PLUGINS/$dir"libbambu_networking_*.99.so
+    rm -f "$PLUGINS/$dir"libbambu_networking_*-lan.so "$PLUGINS/$dir"libbambu_networking_*.99.so \
+          "$PLUGINS/$dir"libbambu_networking_02.03.00.so
   done
 }
 
@@ -144,7 +152,16 @@ if [[ $SLICER == orca ]]; then
   BASE="$(orca_base)"; ORCA_VERSION="$(orca_version)"
   [[ -n $BASE && -n $ORCA_VERSION ]] || { echo "cannot read the OrcaSlicer plugin versions" >&2; exit 1; }
   NET_SRC=libbambu_networking_orca.so
-  NET_DST=("libbambu_networking_${ORCA_VERSION}.so" "libbambu_networking_${BASE}-lan.so")
+  # Orca 2.5 configures the bare series (BASE, e.g. 02.03.00) and loads
+  # libbambu_networking_<series>.so; Orca 2.4 resyncs the config to get_version()
+  # (ORCA_VERSION = <series>.99) and loads libbambu_networking_<version>.so.
+  # Install both, plus -lan listings for each Preferences combo.
+  # Orca 2.4's AVAILABLE_NETWORK_VERSIONS listed the series' last build,
+  # 02.03.00.62; a "…-lan.so" file whose base is in that list is shown in its
+  # Preferences combo. Orca 2.5 lists the bare series "02.03.00", so the
+  # "<series>-lan" file covers it there.
+  NET_DST=("libbambu_networking_${BASE}.so" "libbambu_networking_${ORCA_VERSION}.so"
+           "libbambu_networking_${BASE}-lan.so" "libbambu_networking_${BASE}.62-lan.so")
 else
   NET_SRC=libbambu_networking.so
   NET_DST=(libbambu_networking.so)
@@ -177,12 +194,12 @@ for dir in "" backup/; do
   for dst in "${NET_DST[@]}"; do install -m 0644 "$LIB_DIR/$NET_SRC" "$PLUGINS/$dir$dst"; done
   install -m 0644 "$LIB_DIR/libBambuSource.so" "$PLUGINS/${dir}libBambuSource.so"
 done
-[[ $SLICER == orca ]] && orca_config "$ORCA_VERSION"
+[[ $SLICER == orca ]] && orca_config "$BASE"
 
 echo "Installed into $PLUGINS:"
 for f in "$PLUGINS"/*.so; do echo "  ${f##*/}"; done
 echo "Plugin log: bambu_lan_plugin.log in the slicer's log directory ($DATA_DIR/log)"
 if [[ $SLICER == orca ]]; then
-  echo "OrcaSlicer: restart it after installing; Preferences shows the plugin as '${BASE}-lan'."
+  echo "OrcaSlicer: restart it after installing; Preferences lists the plugin as '${BASE}-lan' (2.5) or '${BASE}.62-lan' (2.4)."
   echo "Do not pick another network plug-in version or click 'download': that fetches Bambu's x86-64 build."
 fi

@@ -1,11 +1,16 @@
-# OrcaSlicer ↔ plugin contract (OrcaSlicer v2.4.2)
+# OrcaSlicer ↔ plugin contract (OrcaSlicer v2.4.2 and v2.5.4)
 
-Audit of how OrcaSlicer 2.4.2 loads and calls the plugins, with source
-references, as a companion to [slicer-contract.md](slicer-contract.md) (Bambu
-Studio). `S/` is `src/slic3r/` in the OrcaSlicer v2.4.2 source tree.
-Decisions taken from it: build against Orca's headers (`third_party/orca/`),
-install the plugin as both `libbambu_networking_02.03.00.99.so` and
-`…_02.03.00.62-lan.so`, link with `-z nodelete`, start SSDP discovery in
+Audit of how OrcaSlicer loads and calls the plugins, with source references, as
+a companion to [slicer-contract.md](slicer-contract.md) (Bambu Studio). `S/` is
+`src/slic3r/` in the OrcaSlicer source tree. Sections 1–3 and the appendix
+describe **v2.4.2**; [section 4](#4-orcaslicer-25-v2554) lists what changed in
+**v2.5.4**.
+
+Decisions taken from it: build against Orca's headers (`third_party/orca/`,
+vendored from v2.5.4 with the 02.03.00 plugin series presented as the plain
+ABI), install the plugin under the names both versions look for
+(`libbambu_networking_02.03.00.so`, `…_02.03.00.99.so`, `…_02.03.00-lan.so`,
+`…_02.03.00.62-lan.so`), link with `-z nodelete`, start SSDP discovery in
 `start()`.
 
 ---------------------------------------------------------------------------------------------------
@@ -238,3 +243,64 @@ makes `get_bbl_client_version()` report "01.10.01.50" (`GUI_App.cpp:2504-2509`),
   - Alternative: `get_version()` = `"02.03.00.62"` + file `..._02.03.00.62-lan.so` (no rewrite, nicely listed), but then
     any Bambu linux OTA > 02.03.00.62 could be downloaded and force-installed over libBambuSource.so (2.7). Not recommended.
   - Recommend Orca's stealth mode for LAN-only users (disables PresetUpdater sync).
+
+---------------------------------------------------------------------------------------------------
+## 4. OrcaSlicer 2.5 (v2.5.4)
+
+Audit of OrcaSlicer v2.5.4 (`research/orcaslicer-src`). The plugin ABI is now
+selected per **generation**, keyed on the `AA.BB.CC` *series* of the loaded
+plugin's `get_version()`:
+
+- `AVAILABLE_NETWORK_VERSIONS` (`S/Utils/bambu_networking.hpp:433-439`) is
+  `02.08.04` (latest, `NetworkAbi::Current`), `02.03.00` (older, `V0203`), and
+  the legacy `01.10.01.01`.
+- `find_network_version_index()` / `is_supported_network_version()` /
+  `network_plugin_abi()` (`:464-489`) match a loaded `02.03.00.xx` to the
+  `02.03.00` row → `V0203`. So **our 02.03.00 plugin still loads and is
+  callable**, just as the older generation.
+- `NetworkAbi::Current` has the new `PrintParams` layout (added
+  `task_timelapse_use_internal`, `extruder_cali_manual_mode`, `svc_context`,
+  `slicer_uid`, `queue_plate_id`) and `bind()` gained `dev_model`;
+  `PrintParams_0203` is byte-identical to the 2.4.2 `PrintParams` we use.
+  `BBLPrinterAgent` converts the current `PrintParams` with `as_0203()` and
+  calls `start_*_0203` (`S/Utils/BBLPrinterAgent.cpp:700-714`).
+- The vendored `third_party/orca/` is from v2.5.4 with `--series 02.03.00`:
+  `scripts/upstream.sh sync-orca v2.5.4 --series 02.03.00` renames the header's
+  `PrintParams_0203` to `PrintParams` (and the current struct to
+  `PrintParams_Current`), and the generated typedefs are the 0203 generation's,
+  so our exported `start_*` signatures match `func_start_*_0203`.
+  Only `func_bind` differs between 2.4.2 and 2.5.4 (we do not export `bind`).
+- **Config by series**: `migrate_network_plugin_config()`
+  (`S/GUI/GUI_App.cpp:2001-2049`) rewrites a full-version config to the series
+  (`02.03.00.99` → `02.03.00`) and renames the newest managed same-series file
+  to `libbambu_networking_02.03.00.so`. `resolve_library_path("02.03.00")`
+  looks for `libbambu_networking_02.03.00.so` (exact), else the newest managed
+  build of the series (`BBLNetworkPlugin.cpp:422-444`). `install.sh --orca`
+  therefore installs `02.03.00.so` and `02.03.00.99.so` and sets
+  `network_plugin_version = 02.03.00` (works for 2.4 and 2.5).
+- **Preferences combobox** (`get_all_available_versions`, `BBLNetworkPlugin.cpp:905-975`)
+  lists the whitelist entries (`02.08.04`, `02.03.00`, legacy) plus *custom-named*
+  discovered files whose series is supported; managed numeric builds collapse
+  into their series row. `libbambu_networking_02.03.00-lan.so` is a custom entry
+  ("02.03.00-lan") — it is shown and selectable. (2.4 needed a `.62-lan` file
+  for its listing; `install.sh` installs that too.)
+- **No forced update prompt**: a pin to a series other than the latest
+  (`pinned_to_older_series`, `GUI_App.cpp:4271-4278`) is exempt from
+  `has_network_update_available()`/`show_network_plugin_download_dialog(true)`.
+  `get_latest_network_version()` is `02.08.04`, which only matters for the
+  empty-config download flow — so **don't clear the configured version**.
+- `check_networking_version()` (`:2262-2280`) compares the first 8 chars of
+  `get_version()` with the configured version (or latest if empty) and rejects
+  a configured version not in a supported series.
+- Unchanged from 2.4: loading by `network_plugin_version`, `libBambuSource.so`,
+  all `bambu_network_*` calls null-checked, `ft_*` unchecked, no signature check.
+- Symbols in 2.5's typedef list that we do **not** export (all null-checked
+  in `BBLPrinterAgent`/`BBLCloudServiceAgent`; callers get `-1`): `bind`
+  (cloud), `ping_bind`, `get_hms_snapshot`, `get_filament_spools` /
+  `create_filament_spool` / `update_filament_spool` / `delete_filament_spools`
+  / `get_filament_config` / `sync_ams_filaments`,
+  `get_camera_url_for_golive`, plus the cloud/task ones already absent in
+  2.4.2. `report_consent` (present since 02.03.00) is exported by us.
+- Not adopted: moving to the `02.08.04` (Current) generation. It needs the new
+  `PrintParams` layout, `dev_model` in `bind()` and the new symbols; the 02.03.00
+  series keeps working and is exempt from the upgrade prompt.

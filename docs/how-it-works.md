@@ -197,19 +197,24 @@ OpenSSL 3 and libcurl 4, and therefore the same `std::string` /
 OrcaSlicer vendors Bambu's plugin API with its own changes (details and
 references: [orca-contract.md](orca-contract.md)):
 
-- **Different ABI.** Orca 2.4 targets Bambu's 02.03.00 plugin series: its
-  `PrintParams` lacks five fields Studio 2.9 has (so the struct layout differs),
-  `bind` has one parameter less, and a few Studio functions don't exist. The
-  networking plugin is therefore compiled twice from the same sources, once
-  against `third_party/bambu/` (Studio) and once against `third_party/orca/`
-  (`-DBBL_TARGET_ORCA`), and both are `static_assert`ed against their slicer's
-  typedefs. `libBambuSource.so` is shared: Orca's `BambuTunnel.h` is a subset of
-  Studio's with identical structs.
-- **Versioned file name.** Orca loads `libbambu_networking_<configured version>.so`
-  and, after loading, saves the plugin's own `get_version()` as the configured
-  version. We report `02.03.00.99` (same 8-character prefix as `02.03.00.62`,
-  higher than any Bambu build so Orca's updater leaves it alone) and install
-  under that name, plus `…_02.03.00.62-lan.so` so it is listed in Preferences.
+- **Different ABI.** Orca targets Bambu's 02.03.00 plugin series (ABI
+  generation `V0203`; Orca 2.5 also lists a newer `02.08.04` generation with a
+  different `PrintParams` layout): its `PrintParams` lacks five fields Studio
+  2.9 has (so the struct layout differs), `bind` has one parameter less, and a
+  few Studio functions don't exist. The networking plugin is therefore compiled
+  twice from the same sources, once against `third_party/bambu/` (Studio) and
+  once against `third_party/orca/` (`-DBBL_TARGET_ORCA`, vendored from Orca
+  2.5.4 with the 02.03.00 structs presented as `PrintParams`), and both are
+  `static_assert`ed against their slicer's typedefs. `libBambuSource.so` is
+  shared: Orca's `BambuTunnel.h` is a subset of Studio's with identical structs.
+- **Versioned file name.** Orca loads `libbambu_networking_<configured version>.so`.
+  Orca 2.4 matches by full version and, after loading, saves the plugin's own
+  `get_version()` as the configured version; 2.5 matches by `AA.BB.CC` series
+  (`02.03.00`) and migrates a full-version config to the series. We report
+  `02.03.00.99` (same 8-character prefix, higher than any Bambu build so Orca's
+  updater leaves it alone) and install `libbambu_networking_02.03.00.so` (2.5)
+  and `…_02.03.00.99.so` (2.4), plus `…_02.03.00-lan.so` and
+  `…_02.03.00.62-lan.so` for the Preferences lists of 2.5 and 2.4.
 - **Lifecycle.** Orca can `dlclose()` the plugin on a hot reload without
   destroying the agent, so both libraries are linked with `-z nodelete`. It
   starts discovery only if a Bambu preset is selected at start-up, so the Orca

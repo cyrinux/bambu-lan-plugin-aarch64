@@ -143,35 +143,48 @@ or `… camera_rtsp <ip> out.h264` for an RTSPS camera (`ffplay out.h264` to wat
 
 Orca vendors Bambu's plugin API with its own changes and loads
 `plugins/libbambu_networking_<version>.so`, `<version>` being
-`app.network_plugin_version`. Its table `AVAILABLE_NETWORK_VERSIONS`
-(`src/slic3r/Utils/bambu_networking.hpp`) lists the Bambu plugin series it
-supports, each with an ABI (`NetworkAbi::Current`, `V0203`, `Legacy` from
-2.5 on). We build `libbambu_networking_orca.so` against Orca's headers and
-install it as `libbambu_networking_<our version>.so` (Orca saves the loaded
-plugin's version as the configured one) and `…_<base>-lan.so` (listed in
-Preferences). Read [orca-contract.md](orca-contract.md) first.
+`app.network_plugin_version`. From 2.5 on, the plugin ABI is selected by the
+`AA.BB.CC` **series** of the loaded plugin (`NetworkAbi::Current` = `02.08.04`,
+`V0203` = `02.03.00`, `Legacy` = `01.10.01.01`); 2.4 matches by full version.
+We stay on the **02.03.00 series** (`V0203`): it is still offered and loaded
+by 2.5, it matches our `PrintParams` layout, and a pin to an older series is
+exempt from Orca's update prompt. We build `libbambu_networking_orca.so`
+against Orca's headers and install the library as
+`libbambu_networking_<series>.so` + `libbambu_networking_<our version>.so`
+(2.5 loads the series name, 2.4 resyncs the config to `get_version()`), plus
+`…_<series>-lan.so` and `…_<series>.62-lan.so` for the Preferences lists.
+Read [orca-contract.md](orca-contract.md) first (section 4 covers 2.5).
 
 1. `scripts/upstream.sh check` shows the pinned and latest Orca tags.
-2. `scripts/upstream.sh sync-orca vX.Y.Z` vendors `third_party/orca/`
-   (`bambu_networking.hpp` adapted, typedefs from `BBLNetworkPlugin.hpp`),
-   records the `is_latest` base in `third_party/orca/UPSTREAM` and sets
-   `BBL_ORCA_PLUGIN_VERSION`.
+2. `scripts/upstream.sh sync-orca vX.Y.Z --series 02.03.00` vendors
+   `third_party/orca/`: `bambu_networking.hpp` with the 02.03.00 structs
+   presented as the plain `PrintParams` (`PrintParams_0203` → `PrintParams`,
+   the newest layout → `PrintParams_Current`), typedefs from
+   `BBLNetworkPlugin.hpp` restricted to the 02.03.00 generation (the
+   `func_*_0203` names un-suffixed to the plain `func_*` our exports are
+   `static_assert`ed against). Without `--series` it takes the newest
+   (`is_latest`) series and would need the `Current` ABI.
+   Records `plugin_base=02.03.00` in `third_party/orca/UPSTREAM` and sets
+   `BBL_ORCA_PLUGIN_VERSION` to `02.03.00.99`.
 3. Review in the Orca source between the two tags, with the same table as
    step 3 but these files: `Utils/BBLNetworkPlugin.*` (symbols loaded, how
    the version is chosen, ABI selection per series), `Utils/BBLPrinterAgent.*`
    and `Utils/BBLCloudServiceAgent.*` (which calls are null-checked),
    `Utils/NetworkAgent*.cpp`, `GUI/GUI_App.cpp` (`check_networking_version`,
-   `on_init_network` config sync, plugin download/OTA, hot reload),
-   `libslic3r/AppConfig.cpp` (config key migration), `GUI/Printer/gstbambusrc.c`
-   and `GUI/MediaPlayCtrl.cpp` (camera).
+   `on_init_network` config sync, `migrate_network_plugin_config`, plugin
+   download/OTA, hot reload), `libslic3r/AppConfig.cpp` (config key
+   migration), `GUI/Printer/gstbambusrc.c` and `GUI/MediaPlayCtrl.cpp` (camera).
    Check especially:
-   - **the ABI used for our base**: if Orca maps the series we build for to a
-     converted struct (2.5 has `PrintParams_0203` for the `02.03.00` series and
-     the Studio layout for `02.08.04`), build against the matching struct. If the
-     newest series uses the Studio layout, Orca may accept the Studio build.
-   - **the base names**: 2.4 lists full versions (`02.03.00.62`), 2.5 lists
-     8-character series (`02.03.00`). The suffix file must be
-     `<an entry of the table>-lan`.
+   - **the ABI used for our series**: 2.5 converts the current `PrintParams`
+     with `as_0203()` and calls `start_*_0203`; the `02.03.00` struct must be
+     byte-compatible with our `PrintParams`. If a future version drops the
+     `02.03.00` row, the `--series` sync fails ("does not offer the ... series")
+     and we must move to the current ABI: sync without `--series`, adapt our
+     code to the new `PrintParams` fields, `bind(dev_model)` and the new
+     symbols.
+   - **the base names**: 2.4's list has the full `02.03.00.62`, 2.5's the bare
+     `02.03.00`. `install.sh` writes `…_02.03.00-lan.so` and
+     `…_02.03.00.62-lan.so` for both Preferences combos.
    - Studio-only exports guarded by `#ifndef BBL_TARGET_ORCA` in
      `src/networking/exports_*.cpp`: the build fails on any symbol missing from
      Orca's typedefs; add or remove guards accordingly.

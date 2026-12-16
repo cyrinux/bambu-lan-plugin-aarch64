@@ -5,7 +5,7 @@
 // the slicer's plugin update check never offers to replace us with Bambu's
 // x86-64 build. Both values are maintained by scripts/upstream.sh.
 #define BBL_STUDIO_PLUGIN_VERSION "02.09.02.99"  // Bambu Studio: SLIC3R_VERSION
-#define BBL_ORCA_PLUGIN_VERSION "02.03.00.99"    // OrcaSlicer: latest AVAILABLE_NETWORK_VERSIONS
+#define BBL_ORCA_PLUGIN_VERSION "02.03.00.99"    // OrcaSlicer: 02.03.00 series (V0203 ABI)
 
 #ifdef BBL_TARGET_ORCA
 #define BBL_LAN_PLUGIN_VERSION BBL_ORCA_PLUGIN_VERSION

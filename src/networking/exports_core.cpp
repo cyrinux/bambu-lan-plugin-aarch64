@@ -71,7 +71,7 @@ BBL_EXPORT int bambu_network_start(void* agent)
     }
 
 DEFINE_SETTER(set_on_ssdp_msg_fn, OnMsgArrivedFn, on_ssdp_msg)
-#ifndef BBL_TARGET_ORCA  // not in Orca 2.4 ABI
+#ifndef BBL_TARGET_ORCA  // not in Orca 2.4 ABI (present in 2.5, but cloud-only)
 DEFINE_SETTER(set_on_user_login_fn, OnUserLoginFn, on_user_login)
 #endif
 DEFINE_SETTER(set_on_printer_connected_fn, OnPrinterConnectedFn, on_printer_connected)

@@ -4,7 +4,10 @@
 #   scripts/upstream.sh check             pinned vs latest tags, installed slicers, runtime vs build SDK
 #   scripts/upstream.sh sync <tag>        Bambu Studio: vendor that tag's plugin ABI headers into
 #                                         third_party/bambu, regenerate the typedefs, bump the version
-#   scripts/upstream.sh sync-orca <tag>   same for OrcaSlicer into third_party/orca
+#   scripts/upstream.sh sync-orca <tag> [--series AA.BB.CC]
+#                                         same for OrcaSlicer into third_party/orca; --series
+#                                         keeps a supported older plugin series (e.g. 02.03.00
+#                                         on Orca 2.5, whose newest series is 02.08.04)
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 STUDIO_REPO="bambulab/BambuStudio"
@@ -32,11 +35,19 @@ fetch() {  # <repo> <tag> <dest dir> <path>...
 
 # Function-pointer typedefs (some span several lines) → <out> header used by
 # abi_check.hpp to static_assert our exported signatures.
-gen_abi() {  # <source header> <out> <origin note> <namespace>
+gen_abi() {  # <source header> <out> <origin note> <namespace> [series]
   python3 -I - "$@" <<'PY'
 import re, sys
-src, out, origin, ns = sys.argv[1:]
+args = sys.argv[1:]
+src, out, origin, ns = args[:4]
+series = args[4] if len(args) > 4 else ""
 defs = re.findall(r'typedef[^;]*?\(\*func_\w+\)\s*\([^;]*?\);', open(src).read(), re.S)
+if series:
+    # The vendored header presents the selected plugin series as the plain
+    # ABI (for 02.03.00: `PrintParams` is the 0203 layout). Drop the
+    # legacy/other-generation typedefs (they take PrintParams_Legacy or
+    # PrintParams_0203, which do not exist in that adapted header).
+    defs = [d for d in defs if not re.search(r'func_\w+_(legacy|0203|pre0208)\b', d)]
 with open(out, 'w') as f:
     f.write(f"// Extracted from {origin} (AGPL-3.0)\n")
     f.write("// by scripts/upstream.sh. Used to static_assert our exported signatures.\n")
@@ -113,12 +124,34 @@ cmd_sync() {
 }
 
 cmd_sync_orca() {
-  local tag="${1:?usage: upstream.sh sync-orca <tag, e.g. v2.4.2>}"
+  local tag= series=
+  while (( $# )); do
+    case "$1" in
+      --series) series="${2:?--series needs AA.BB.CC}"; shift 2 ;;
+      *) tag="$1"; shift ;;
+    esac
+  done
+  [[ -n $tag ]] || { echo "usage: upstream.sh sync-orca <tag, e.g. v2.5.4> [--series AA.BB.CC]" >&2; return 2; }
   local tmp; tmp="$(mktemp -d)"; trap "rm -rf '$tmp'" EXIT
   fetch "$ORCA_REPO" "$tag" "$tmp" \
     src/slic3r/Utils/bambu_networking.hpp src/slic3r/Utils/BBLNetworkPlugin.hpp \
     src/libslic3r/AppConfig.hpp
   mkdir -p "$ORCA_DIR"
+
+  # Newest Bambu plugin version Orca offers ("is_latest" entry): our file is
+  # installed as libbambu_networking_<base>-lan.so and reports <base[0:8]>.99.
+  # With --series, stay on a supported older plugin series instead: Orca 2.5
+  # lists bare AA.BB.CC series names, and its V0203 generation matches our
+  # PrintParams layout (the newest series, 02.08.04, has a different one).
+  local base
+  if [[ -n $series ]]; then
+    [[ $series =~ ^[0-9]{2}\.[0-9]{2}\.[0-9]{2}$ ]] || { echo "--series must be AA.BB.CC, e.g. 02.03.00" >&2; return 1; }
+    grep -qE "\{\"$series\"" "$tmp/bambu_networking.hpp" || { echo "$tag does not offer the $series plugin series" >&2; return 1; }
+    base="$series"
+  else
+    base="$(grep -m1 -E '\{"[0-9.]+", *"[^"]*", *nullptr, *true' "$tmp/bambu_networking.hpp" | grep -o '[0-9][0-9.]*' | head -1)"
+    [[ -n $base ]] || { echo "could not find the is_latest entry of AVAILABLE_NETWORK_VERSIONS" >&2; return 1; }
+  fi
 
   # Orca's header lives in namespace Slic3r and includes libslic3r/AppConfig.hpp
   # only for BAMBU_NETWORK_AGENT_VERSION_LEGACY: inline that define, and alias
@@ -132,14 +165,23 @@ cmd_sync_orca() {
       "$tmp/bambu_networking.hpp"
     printf '\nnamespace BBL { using namespace Slic3r; }\n'
   } > "$ORCA_DIR/bambu_networking.hpp"
+  # When keeping an older series, expose its struct as the plain `PrintParams`
+  # (the header defines `PrintParams` as the newest series' layout and
+  # `PrintParams_0203` for ours).
+  if [[ $base == 02.03.00 ]]; then
+    python3 -I - "$ORCA_DIR/bambu_networking.hpp" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+s = s.replace("struct PrintParams {", "struct PrintParams_Current {")
+s = s.replace("struct PrintParams_0203 {", "struct PrintParams {")
+# The enum comment references the old name; keep it accurate.
+s = s.replace("PrintParams_0203; bind takes no dev_model", "PrintParams; bind takes no dev_model")
+open(p, 'w').write(s)
+PY
+  fi
   gen_abi "$tmp/BBLNetworkPlugin.hpp" "$ORCA_DIR/network_agent_abi.hpp" \
-    "OrcaSlicer $tag src/slic3r/Utils/BBLNetworkPlugin.hpp" Slic3r
-
-  # Newest Bambu plugin version Orca offers ("is_latest" entry): our file is
-  # installed as libbambu_networking_<base>-lan.so and reports <base[0:8]>.99.
-  local base
-  base="$(grep -m1 -E '\{"[0-9.]+", *"[^"]*", *nullptr, *true' "$tmp/bambu_networking.hpp" | grep -o '[0-9][0-9.]*' | head -1)"
-  [[ -n $base ]] || { echo "could not find the is_latest entry of AVAILABLE_NETWORK_VERSIONS" >&2; return 1; }
+    "OrcaSlicer $tag src/slic3r/Utils/BBLNetworkPlugin.hpp" Slic3r "$base"
   set_version BBL_ORCA_PLUGIN_VERSION "${base:0:8}.99"
   printf 'repo=%s\ntag=%s\nplugin_base=%s\n' "$ORCA_REPO" "$tag" "$base" > "$ORCA_DIR/UPSTREAM"
   echo "synced Orca $tag (plugin base $base), plugin version now ${base:0:8}.99"
@@ -150,5 +192,5 @@ case "${1:-}" in
   check) cmd_check ;;
   sync) shift; cmd_sync "$@" ;;
   sync-orca) shift; cmd_sync_orca "$@" ;;
-  *) echo "usage: $0 check | sync <studio tag> | sync-orca <orca tag>" >&2; exit 2 ;;
+  *) echo "usage: $0 check | sync <studio tag> | sync-orca <orca tag> [--series AA.BB.CC]" >&2; exit 2 ;;
 esac
